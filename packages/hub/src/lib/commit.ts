@@ -17,6 +17,7 @@ import { chunk } from "../utils/chunk";
 import { promisesQueue } from "../utils/promisesQueue";
 import { promisesQueueStreaming } from "../utils/promisesQueueStreaming";
 import { sha256 } from "../utils/sha256";
+import { isBucketRepoType } from "../utils/isBucketRepoType";
 import { toRepoId } from "../utils/toRepoId";
 import { WebBlob } from "../utils/WebBlob";
 import { eventToGenerator } from "../utils/eventToGenerator";
@@ -26,7 +27,12 @@ import { createBlobs } from "../utils/createBlobs";
 import type { XetTokenParams } from "../utils/uploadShards";
 import { uploadShards } from "../utils/uploadShards";
 import { splitAsyncGenerator } from "../utils/splitAsyncGenerator";
+import { randomUUID } from "../utils/randomUUID";
 import { SplicedBlob } from "../utils/SplicedBlob";
+import type { RangeEditCache } from "../utils/rangeEdit";
+import { fetchWithServerWarnings } from "../utils/serverWarnings";
+
+export type { RangeEditCache, RangeEditCacheEntry } from "../utils/rangeEdit";
 
 const CONCURRENT_SHAS = 5;
 const CONCURRENT_LFS_UPLOADS = 5;
@@ -43,13 +49,33 @@ export interface CommitFile {
 	operation: "addOrUpdate";
 	path: string;
 	content: ContentSource;
+	/**
+	 * POSIX file mode (st_mode), e.g. `0o755`, optionally with file type bits `0o100000` (regular file)
+	 * or `0o120000` (symlink, content is the link target).
+	 *
+	 * Only supported for buckets, ignored otherwise. When omitted, the file has no mode on the Hub.
+	 */
+	mode?: number;
 	// forceLfs?: boolean
 }
 
 /**
- * Opitmized when only the beginning or the end of the file is replaced
+ * Edit an existing file by replacing byte ranges of its original content.
  *
- * todo: handle other cases
+ * When `originalContent` is a {@link XetBlob} (as returned by {@link downloadFile} for
+ * xet-backed files), the unchanged parts of the file are neither downloaded nor re-chunked:
+ * the CAS server provides chunk-aligned edit windows and partial merkle data
+ * (`GET /v2/file-chunk-hashes`), so only the modified regions (plus their chunk-boundary
+ * neighborhood) are fetched, re-chunked and hashed.
+ *
+ * - For buckets (no sha256 involved), this means edits and appends require **no download of
+ *   the unchanged data at all**.
+ * - For models/datasets/spaces, the unchanged data is still streamed **once** to compute the
+ *   new file's sha256 (required by the LFS protocol), instead of twice (sha256 + chunking).
+ *
+ * With any other Blob as `originalContent`, the whole content is re-chunked locally and
+ * unchanged chunks are deduplicated against the remote (upload is skipped, but the content
+ * is read in full).
  */
 export interface CommitEditFile {
 	operation: "edit";
@@ -74,6 +100,13 @@ export interface CommitEditFile {
 		 */
 		end: number;
 	}>;
+	/**
+	 * POSIX file mode (st_mode), e.g. `0o755`, optionally with file type bits `0o100000` (regular file)
+	 * or `0o120000` (symlink, content is the link target).
+	 *
+	 * Only supported for buckets, ignored otherwise. When omitted, the file has no mode on the Hub.
+	 */
+	mode?: number;
 }
 
 type CommitBlob = Omit<CommitFile, "content"> & { content: Blob };
@@ -86,7 +119,35 @@ type CommitBlob = Omit<CommitFile, "content"> & { content: Blob };
 // 	content?:  ContentSource;
 // };
 
-export type CommitOperation = CommitDeletedEntry | CommitFile | CommitEditFile /* | CommitRenameFile */;
+/**
+ * Server-side copy of a file from a source repo/bucket to the destination repo.
+ *
+ * Only supported when the destination repo is a bucket. The source file must be xet-backed,
+ * so the caller is responsible for resolving the source path to its {@link sourceXetHash}
+ * (typically via {@link pathsInfo} or {@link listFiles}).
+ *
+ * For higher-level helpers that perform the resolution and handle non-xet source files,
+ * see {@link copyFile}, {@link copyFiles} and {@link copyFolder}.
+ */
+export interface CommitCopyFile {
+	operation: "copy";
+	path: string;
+	sourceXetHash: string;
+	sourceRepo: RepoDesignation;
+	/**
+	 * POSIX file mode (st_mode), e.g. `0o755`, optionally with file type bits `0o100000` (regular file)
+	 * or `0o120000` (symlink, content is the link target).
+	 *
+	 * Only supported for buckets, ignored otherwise. When omitted, the file has no mode on the Hub.
+	 */
+	mode?: number;
+}
+
+export type CommitOperation =
+	| CommitDeletedEntry
+	| CommitFile
+	| CommitEditFile
+	| CommitCopyFile /* | CommitRenameFile */;
 type CommitBlobOperation = Exclude<CommitOperation, CommitFile> | CommitBlob;
 
 export type CommitParams = {
@@ -128,6 +189,15 @@ export type CommitParams = {
 	 * Use xet protocol: https://huggingface.co/blog/xet-on-the-hub to upload, rather than a basic S3 PUT
 	 */
 	useXet?: boolean;
+	/**
+	 * In-memory cache for repeated edits/appends to the same files (create one with `new Map()`).
+	 *
+	 * When the same cache instance is passed to successive `commit` calls, appending to a file
+	 * uploaded by a previous call (via an `edit` operation inserting at the end of the file)
+	 * skips the CAS metadata API calls entirely: the partial merkle state of the unchanged
+	 * data is kept in memory.
+	 */
+	rangeEditCache?: RangeEditCache;
 	// Credentials are optional due to custom fetch functions or cookie auth
 } & Partial<CredentialsParams>;
 
@@ -173,8 +243,12 @@ export async function* commitIter(params: CommitParams): AsyncGenerator<CommitPr
 	const accessToken = checkCredentials(params);
 	const repoId = toRepoId(params.repo);
 
-	if (repoId.type === "bucket") {
+	if (isBucketRepoType(repoId.type)) {
 		return yield* commitIterBucket(params);
+	}
+
+	if (params.operations.some((op) => op.operation === "copy")) {
+		throw new Error("'copy' operations are only supported when the destination repo is a bucket or container");
 	}
 
 	yield { event: "phase", phase: "preuploading" };
@@ -257,7 +331,7 @@ export async function* commitIter(params: CommitParams): AsyncGenerator<CommitPr
 
 			abortSignal?.throwIfAborted();
 
-			const res = await (params.fetch ?? fetch)(
+			const res = await fetchWithServerWarnings(params.fetch)(
 				`${params.hubUrl ?? HUB_URL}/api/${repoId.type}s/${repoId.name}/preupload/${encodeURIComponent(
 					params.branch ?? "main",
 				)}` + (params.isPullRequest ? "?create_pr=1" : ""),
@@ -331,7 +405,7 @@ export async function* commitIter(params: CommitParams): AsyncGenerator<CommitPr
 				})),
 			};
 
-			const res = await (params.fetch ?? fetch)(
+			const res = await fetchWithServerWarnings(params.fetch)(
 				`${params.hubUrl ?? HUB_URL}/${repoId.type === "model" ? "" : repoId.type + "s/"}${
 					repoId.name
 				}.git/info/lfs/objects/batch`,
@@ -424,6 +498,7 @@ export async function* commitIter(params: CommitParams): AsyncGenerator<CommitPr
 									// todo: maybe leave empty if PR?
 									rev: params.branch ?? "main",
 									isPullRequest: params.isPullRequest,
+									rangeEditCache: params.rangeEditCache,
 									yieldCallback: (event) => yieldCallback({ ...event, state: "uploading" }),
 								})) {
 									if (event.event === "file") {
@@ -517,7 +592,7 @@ export async function* commitIter(params: CommitParams): AsyncGenerator<CommitPr
 										const index = parseInt(part) - 1;
 										const slice = content.slice(index * chunkSize, (index + 1) * chunkSize);
 
-										const res = await (params.fetch ?? fetch)(header[part], {
+										const res = await fetchWithServerWarnings(params.fetch)(header[part], {
 											method: "PUT",
 											/** Unfortunately, browsers don't support our inherited version of Blob in fetch calls */
 											body: slice instanceof WebBlob && isFrontend ? await slice.arrayBuffer() : slice,
@@ -555,7 +630,7 @@ export async function* commitIter(params: CommitParams): AsyncGenerator<CommitPr
 
 								abortSignal?.throwIfAborted();
 
-								const res = await (params.fetch ?? fetch)(completionUrl, {
+								const res = await fetchWithServerWarnings(params.fetch)(completionUrl, {
 									method: "POST",
 									body: JSON.stringify(completeReq),
 									headers: {
@@ -581,7 +656,7 @@ export async function* commitIter(params: CommitParams): AsyncGenerator<CommitPr
 									state: "uploading",
 								});
 							} else {
-								const res = await (params.fetch ?? fetch)(obj.actions.upload.href, {
+								const res = await fetchWithServerWarnings(params.fetch)(obj.actions.upload.href, {
 									method: "PUT",
 									headers: {
 										...(batchRequestId ? { "X-Request-Id": batchRequestId } : undefined),
@@ -631,7 +706,7 @@ export async function* commitIter(params: CommitParams): AsyncGenerator<CommitPr
 
 		return yield* eventToGenerator<CommitProgressEvent, CommitOutput>(
 			async (yieldCallback, returnCallback, rejectCallback) =>
-				(params.fetch ?? fetch)(
+				fetchWithServerWarnings(params.fetch)(
 					`${params.hubUrl ?? HUB_URL}/api/${repoId.type}s/${repoId.name}/commit/${encodeURIComponent(
 						params.branch ?? "main",
 					)}` + (params.isPullRequest ? "?create_pr=1" : ""),
@@ -725,7 +800,7 @@ export async function* commitIterBucket(params: CommitParams): AsyncGenerator<Co
 	const repoId = toRepoId(params.repo);
 
 	if (params.useXet === false) {
-		throw new Error("useXet must be true or undefined for buckets");
+		throw new Error(`useXet must be true or undefined for ${repoId.type} repos`);
 	}
 
 	const abortController = new AbortController();
@@ -758,6 +833,7 @@ export async function* commitIterBucket(params: CommitParams): AsyncGenerator<Co
 							operation: "addOrUpdate" as const,
 							path: operation.path,
 							content: splicedBlob,
+							mode: operation.mode,
 						};
 					}
 
@@ -790,6 +866,7 @@ export async function* commitIterBucket(params: CommitParams): AsyncGenerator<Co
 
 		for (const operations of chunk(allOperations.filter(isFileOperation), 100)) {
 			const xetHashes = new Map<string, string>();
+			const modes = new Map(operations.map((op) => [op.path, op.mode]));
 			abortSignal?.throwIfAborted();
 
 			// First get all the files that are already uploaded out of the way
@@ -802,7 +879,7 @@ export async function* commitIterBucket(params: CommitParams): AsyncGenerator<Co
 			})();
 
 			const xetParams: XetTokenParams = {
-				sessionId: crypto.randomUUID(),
+				sessionId: randomUUID(),
 				refreshWriteTokenUrl: `${params.hubUrl ?? HUB_URL}/api/${repoId.type}s/${repoId.name}/xet-write-token`,
 			};
 			const sources = splitAsyncGenerator(source, 5);
@@ -816,6 +893,7 @@ export async function* commitIterBucket(params: CommitParams): AsyncGenerator<Co
 							repo: repoId,
 							xetParams,
 							rev: params.branch ?? "main",
+							rangeEditCache: params.rangeEditCache,
 							yieldCallback: (event) => yieldCallback({ ...event, state: "uploading" }),
 						})) {
 							if (event.event === "file") {
@@ -839,7 +917,7 @@ export async function* commitIterBucket(params: CommitParams): AsyncGenerator<Co
 				).then(() => returnCallback(undefined), rejectCallback),
 			);
 
-			const resp = await (params.fetch ?? fetch)(
+			const resp = await fetchWithServerWarnings(params.fetch)(
 				`${params.hubUrl ?? HUB_URL}/api/${repoId.type}s/${repoId.name}/batch`,
 				{
 					method: "POST",
@@ -853,8 +931,59 @@ export async function* commitIterBucket(params: CommitParams): AsyncGenerator<Co
 								type: "addFile",
 								path,
 								xetHash,
+								mode: modes.get(path),
 							}),
 						)
+						.join("\n"),
+					signal: abortSignal,
+				},
+			);
+
+			if (!resp.ok && resp.status !== 422) {
+				throw await createApiError(resp);
+			}
+
+			const json = (await resp.json()) as ApiBucketBatchResponse;
+
+			for (const failed of json.failed) {
+				yield {
+					event: "fileProgress",
+					path: failed.path,
+					progress: 0,
+					state: "error",
+				};
+			}
+		}
+
+		abortSignal?.throwIfAborted();
+
+		const copyOperations = allOperations.filter(
+			(operation): operation is CommitCopyFile => operation.operation === "copy",
+		);
+
+		for (const copyChunk of chunk(copyOperations, 100)) {
+			abortSignal?.throwIfAborted();
+
+			const resp = await fetchWithServerWarnings(params.fetch)(
+				`${params.hubUrl ?? HUB_URL}/api/${repoId.type}s/${repoId.name}/batch`,
+				{
+					method: "POST",
+					headers: {
+						...(accessToken && { Authorization: `Bearer ${accessToken}` }),
+						"Content-Type": "application/x-ndjson",
+					},
+					body: copyChunk
+						.map((op) => {
+							const sourceRepoId = toRepoId(op.sourceRepo);
+							return JSON.stringify({
+								type: "copyFile",
+								path: op.path,
+								xetHash: op.sourceXetHash,
+								sourceRepoType: sourceRepoId.type,
+								sourceRepoId: sourceRepoId.name,
+								mode: op.mode,
+							});
+						})
 						.join("\n"),
 					signal: abortSignal,
 				},
@@ -881,7 +1010,7 @@ export async function* commitIterBucket(params: CommitParams): AsyncGenerator<Co
 		const deletedOperations = allOperations.filter((operation) => operation.operation === "delete");
 
 		if (deletedOperations.length > 0) {
-			const resp = await (params.fetch ?? fetch)(
+			const resp = await fetchWithServerWarnings(params.fetch)(
 				`${params.hubUrl ?? HUB_URL}/api/${repoId.type}s/${repoId.name}/batch`,
 				{
 					method: "POST",

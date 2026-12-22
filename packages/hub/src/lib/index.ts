@@ -1,6 +1,7 @@
 export * from "./cache-management";
 export * from "./check-repo-access";
 export * from "./commit";
+export * from "./copy-files";
 export * from "./count-commits";
 export * from "./create-repo";
 export * from "./create-branch";
@@ -16,6 +17,7 @@ export * from "./download-file-to-cache-dir";
 export * from "./file-download-info";
 export * from "./file-exists";
 export * from "./jobs";
+export * from "./kernel-info";
 export * from "./list-commits";
 export * from "./list-datasets";
 export * from "./list-files";

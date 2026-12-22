@@ -27,6 +27,8 @@ import type {
 	QuestionAnsweringOutput,
 	SentenceSimilarityInput,
 	SentenceSimilarityOutput,
+	TextRankingInput,
+	TextRankingOutput,
 	SummarizationInput,
 	SummarizationOutput,
 	TableQuestionAnsweringInput,
@@ -49,8 +51,12 @@ import type {
 	ZeroShotImageClassificationOutput,
 } from "@huggingface/tasks";
 import { HF_ROUTER_URL } from "../config.js";
-import { InferenceClientProviderOutputError, InferenceClientRoutingError } from "../errors.js";
-import type { AudioToAudioOutput } from "../tasks/audio/audioToAudio.js";
+import {
+	InferenceClientInputError,
+	InferenceClientProviderOutputError,
+	InferenceClientRoutingError,
+} from "../errors.js";
+import type { AudioToAudioArgs, AudioToAudioOutput } from "../tasks/audio/audioToAudio.js";
 import type {
 	BaseArgs,
 	BodyParams,
@@ -61,6 +67,7 @@ import type {
 	UrlParams,
 } from "../types.js";
 import { toArray } from "../utils/toArray.js";
+import { omit } from "../utils/omit.js";
 import type { ImageToImageArgs } from "../tasks/cv/imageToImage.js";
 import type { AutomaticSpeechRecognitionArgs } from "../tasks/audio/automaticSpeechRecognition.js";
 import type { ImageToVideoArgs } from "../tasks/cv/imageToVideo.js";
@@ -88,6 +95,7 @@ export abstract class TaskProviderHelper {
 		url?: string,
 		headers?: HeadersInit,
 		outputType?: OutputType,
+		signal?: AbortSignal,
 	): Promise<unknown>;
 
 	/**
@@ -154,41 +162,78 @@ export interface TextToImageTaskHelper {
 		url?: string,
 		headers?: HeadersInit,
 		outputType?: OutputType,
+		signal?: AbortSignal,
 	): Promise<string | Blob | Record<string, unknown>>;
 	preparePayload(params: BodyParams<TextToImageInput & BaseArgs>): Record<string, unknown>;
 }
 
 export interface TextToVideoTaskHelper {
-	getResponse(response: unknown, url?: string, headers?: Record<string, string>): Promise<Blob>;
+	getResponse(
+		response: unknown,
+		url?: string,
+		headers?: Record<string, string>,
+		outputType?: undefined,
+		signal?: AbortSignal,
+	): Promise<Blob>;
 	preparePayload(params: BodyParams<TextToVideoInput & BaseArgs>): Record<string, unknown>;
 }
 
 export interface ImageToImageTaskHelper {
-	getResponse(response: unknown, url?: string, headers?: HeadersInit): Promise<Blob>;
+	getResponse(
+		response: unknown,
+		url?: string,
+		headers?: HeadersInit,
+		outputType?: undefined,
+		signal?: AbortSignal,
+	): Promise<Blob>;
 	preparePayload(params: BodyParams<ImageToImageInput & BaseArgs>): Record<string, unknown>;
 	preparePayloadAsync(args: ImageToImageArgs): Promise<RequestArgs>;
 }
 
 export interface ImageToVideoTaskHelper {
-	getResponse(response: unknown, url?: string, headers?: HeadersInit): Promise<Blob>;
+	getResponse(
+		response: unknown,
+		url?: string,
+		headers?: HeadersInit,
+		outputType?: undefined,
+		signal?: AbortSignal,
+	): Promise<Blob>;
 	preparePayload(params: BodyParams<ImageToVideoInput & BaseArgs>): Record<string, unknown>;
 	preparePayloadAsync(args: ImageToVideoArgs): Promise<RequestArgs>;
 }
 
 export interface ImageTextToImageTaskHelper {
-	getResponse(response: unknown, url?: string, headers?: HeadersInit): Promise<Blob>;
+	getResponse(
+		response: unknown,
+		url?: string,
+		headers?: HeadersInit,
+		outputType?: undefined,
+		signal?: AbortSignal,
+	): Promise<Blob>;
 	preparePayload(params: BodyParams<ImageTextToImageInput & BaseArgs>): Record<string, unknown>;
 	preparePayloadAsync(args: ImageTextToImageArgs): Promise<RequestArgs>;
 }
 
 export interface ImageTextToVideoTaskHelper {
-	getResponse(response: unknown, url?: string, headers?: HeadersInit): Promise<Blob>;
+	getResponse(
+		response: unknown,
+		url?: string,
+		headers?: HeadersInit,
+		outputType?: undefined,
+		signal?: AbortSignal,
+	): Promise<Blob>;
 	preparePayload(params: BodyParams<ImageTextToVideoInput & BaseArgs>): Record<string, unknown>;
 	preparePayloadAsync(args: ImageTextToVideoArgs): Promise<RequestArgs>;
 }
 
 export interface ImageSegmentationTaskHelper {
-	getResponse(response: unknown, url?: string, headers?: HeadersInit): Promise<ImageSegmentationOutput>;
+	getResponse(
+		response: unknown,
+		url?: string,
+		headers?: HeadersInit,
+		outputType?: undefined,
+		signal?: AbortSignal,
+	): Promise<ImageSegmentationOutput>;
 	preparePayload(params: BodyParams<ImageSegmentationInput & BaseArgs>): Record<string, unknown> | BodyInit;
 	preparePayloadAsync(args: ImageSegmentationArgs): Promise<RequestArgs>;
 }
@@ -206,7 +251,7 @@ export interface ObjectDetectionTaskHelper {
 export interface ImageToTextTaskHelper {
 	getResponse(response: unknown, url?: string, headers?: HeadersInit): Promise<ImageToTextOutput>;
 	preparePayload(params: BodyParams<ImageToTextInput & BaseArgs>): Record<string, unknown> | BodyInit;
-	preparePayloadAsync(args: ImageToTextArgs): Promise<RequestArgs>;
+	preparePayloadAsync(args: ImageToTextArgs, signal?: AbortSignal): Promise<RequestArgs>;
 }
 
 export interface ZeroShotImageClassificationTaskHelper {
@@ -245,6 +290,11 @@ export interface ZeroShotClassificationTaskHelper {
 	preparePayload(params: BodyParams<ZeroShotClassificationInput & BaseArgs>): Record<string, unknown>;
 }
 
+export interface TextRankingTaskHelper {
+	getResponse(response: unknown, url?: string, headers?: HeadersInit): Promise<TextRankingOutput>;
+	preparePayload(params: BodyParams<TextRankingInput & BaseArgs>): Record<string, unknown>;
+}
+
 export interface SentenceSimilarityTaskHelper {
 	getResponse(response: unknown, url?: string, headers?: HeadersInit): Promise<SentenceSimilarityOutput>;
 	preparePayload(params: BodyParams<SentenceSimilarityInput & BaseArgs>): Record<string, unknown>;
@@ -272,23 +322,48 @@ export interface SummarizationTaskHelper {
 
 // Audio Tasks
 export interface TextToSpeechTaskHelper {
-	getResponse(response: unknown, url?: string, headers?: HeadersInit): Promise<Blob>;
+	getResponse(
+		response: unknown,
+		url?: string,
+		headers?: HeadersInit,
+		outputType?: undefined,
+		signal?: AbortSignal,
+	): Promise<Blob>;
 	preparePayload(params: BodyParams<TextToSpeechInput & BaseArgs>): Record<string, unknown>;
 }
 
 export interface TextToAudioTaskHelper {
-	getResponse(response: unknown, url?: string, headers?: HeadersInit): Promise<Blob>;
+	getResponse(
+		response: unknown,
+		url?: string,
+		headers?: HeadersInit,
+		outputType?: undefined,
+		signal?: AbortSignal,
+	): Promise<Blob>;
 	preparePayload(params: BodyParams<Record<string, unknown> & BaseArgs>): Record<string, unknown>;
 }
 
 export interface AudioToAudioTaskHelper {
-	getResponse(response: unknown, url?: string, headers?: HeadersInit): Promise<AudioToAudioOutput[]>;
+	getResponse(
+		response: unknown,
+		url?: string,
+		headers?: HeadersInit,
+		outputType?: undefined,
+		signal?: AbortSignal,
+	): Promise<AudioToAudioOutput[]>;
 	preparePayload(
 		params: BodyParams<BaseArgs & { inputs: Blob } & Record<string, unknown>>,
 	): Record<string, unknown> | BodyInit;
+	preparePayloadAsync(args: AudioToAudioArgs): Promise<RequestArgs>;
 }
 export interface AutomaticSpeechRecognitionTaskHelper {
-	getResponse(response: unknown, url?: string, headers?: HeadersInit): Promise<AutomaticSpeechRecognitionOutput>;
+	getResponse(
+		response: unknown,
+		url?: string,
+		headers?: HeadersInit,
+		outputType?: undefined,
+		signal?: AbortSignal,
+	): Promise<AutomaticSpeechRecognitionOutput>;
 	preparePayload(params: BodyParams<AutomaticSpeechRecognitionInput & BaseArgs>): Record<string, unknown> | BodyInit;
 	preparePayloadAsync(args: AutomaticSpeechRecognitionArgs): Promise<RequestArgs>;
 }
@@ -340,9 +415,14 @@ export class BaseConversationalTask extends TaskProviderHelper implements Conver
 	}
 
 	preparePayload(params: BodyParams): Record<string, unknown> {
+		/// `model` is serialized first so that a router/proxy can resolve the target provider from a
+		/// small prefix of the request body instead of buffering the whole payload — `messages` can
+		/// hold megabytes of base64-encoded images.
+		/// `params.args` also carries the caller-supplied `model` (possibly with a `:provider` routing
+		/// suffix), which must not take precedence over the resolved provider model id: omit it.
 		return {
-			...params.args,
 			model: params.model,
+			...omit(params.args, "model"),
 		};
 	}
 
@@ -353,7 +433,7 @@ export class BaseConversationalTask extends TaskProviderHelper implements Conver
 			typeof response?.created === "number" &&
 			typeof response?.id === "string" &&
 			typeof response?.model === "string" &&
-			/// Together.ai and Nebius do not output a system_fingerprint
+			/// Some providers do not output a system_fingerprint
 			(response.system_fingerprint === undefined ||
 				response.system_fingerprint === null ||
 				typeof response.system_fingerprint === "string") &&
@@ -409,5 +489,312 @@ export class AutoRouterConversationalTask extends BaseConversationalTask {
 			throw new InferenceClientRoutingError("Cannot select auto-router when using non-Hugging Face API key.");
 		}
 		return this.baseUrl;
+	}
+}
+
+const AUDIO_MIME_TO_EXT: Record<string, string> = {
+	"audio/wav": "wav",
+	"audio/x-wav": "wav",
+	"audio/wave": "wav",
+	"audio/mpeg": "mp3",
+	"audio/mp3": "mp3",
+	"audio/mp4": "mp4",
+	"audio/m4a": "m4a",
+	"audio/x-m4a": "m4a",
+	"audio/flac": "flac",
+	"audio/x-flac": "flac",
+	"audio/ogg": "ogg",
+	"audio/webm": "webm",
+};
+
+function mimeTypeToExtension(mimeType: string | undefined): string {
+	if (!mimeType) {
+		return "wav";
+	}
+	// Strip MIME parameters (e.g. `audio/webm;codecs=opus`) before lookup.
+	const baseType = mimeType.split(";")[0].trim().toLowerCase();
+	return AUDIO_MIME_TO_EXT[baseType] ?? "wav";
+}
+
+interface OpenAICompatibleTranscriptionResponse {
+	text: string;
+	segments?: Array<{ start: number; end: number; text: string }>;
+}
+
+interface OpenAICompatibleEmbeddingsResponse {
+	data: Array<{ embedding: number[]; index: number; object: string }>;
+}
+
+/**
+ * OpenAI-compatible text-to-speech (`/v1/audio/speech`)
+ */
+export class BaseTextToSpeechTask extends TaskProviderHelper implements TextToSpeechTaskHelper {
+	makeRoute(): string {
+		return "v1/audio/speech";
+	}
+
+	preparePayload(params: BodyParams): Record<string, unknown> {
+		// `model` is applied last so caller parameters cannot override the mapped provider model.
+		// `voice` is model-specific and optional; we pass it through untouched and let the API
+		// surface a clear error when a model requires one.
+		return {
+			...omit(params.args, ["inputs", "parameters"]),
+			...(params.args.parameters as Record<string, unknown> | undefined),
+			input: params.args.inputs,
+			model: params.model,
+		};
+	}
+
+	async getResponse(response: Blob): Promise<Blob> {
+		if (response instanceof Blob) {
+			return response;
+		}
+		throw new InferenceClientProviderOutputError(
+			`Received malformed response from ${this.provider} text-to-speech API: ${JSON.stringify(response)}`,
+		);
+	}
+}
+
+/**
+ * OpenAI-compatible transcription (`/v1/audio/transcriptions`), sent as multipart/form-data
+ */
+export class BaseAutomaticSpeechRecognitionTask
+	extends TaskProviderHelper
+	implements AutomaticSpeechRecognitionTaskHelper
+{
+	makeRoute(): string {
+		return "v1/audio/transcriptions";
+	}
+
+	preparePayload(params: BodyParams): Record<string, unknown> {
+		return {
+			...omit(params.args, ["inputs", "parameters", "data"]),
+			...(params.args.parameters as Record<string, unknown> | undefined),
+			model: params.model,
+		};
+	}
+
+	override makeBody(params: BodyParams): BodyInit {
+		const audio = params.args.data;
+		const formData = new FormData();
+		if (audio instanceof Blob) {
+			formData.append("file", audio, `audio.${mimeTypeToExtension(audio.type)}`);
+		} else {
+			throw new InferenceClientInputError(`${this.provider} automatic-speech-recognition expects a Blob audio input.`);
+		}
+
+		const fields = this.preparePayload(params);
+		for (const [key, value] of Object.entries(fields)) {
+			if (value === undefined || value === null) {
+				continue;
+			}
+			if (typeof value === "string") {
+				formData.append(key, value);
+			} else if (typeof value === "number" || typeof value === "boolean") {
+				formData.append(key, String(value));
+			} else {
+				formData.append(key, JSON.stringify(value));
+			}
+		}
+
+		return formData;
+	}
+
+	async preparePayloadAsync(args: AutomaticSpeechRecognitionArgs): Promise<RequestArgs> {
+		const audio: unknown = "data" in args ? args.data : args.inputs;
+		let data: Blob;
+		if (audio instanceof Blob) {
+			data = audio;
+		} else if (audio instanceof ArrayBuffer) {
+			data = new Blob([audio]);
+		} else {
+			throw new InferenceClientInputError(
+				`${this.provider} automatic-speech-recognition expects a Blob or ArrayBuffer audio input.`,
+			);
+		}
+
+		return {
+			...("data" in args ? omit(args, "data") : omit(args, "inputs")),
+			data,
+		} as RequestArgs;
+	}
+
+	async getResponse(response: OpenAICompatibleTranscriptionResponse): Promise<AutomaticSpeechRecognitionOutput> {
+		if (typeof response === "object" && response !== null && typeof response.text === "string") {
+			const out: AutomaticSpeechRecognitionOutput = { text: response.text };
+			if (Array.isArray(response.segments)) {
+				out.chunks = response.segments.map((seg) => ({
+					text: seg.text,
+					timestamp: [seg.start, seg.end],
+				}));
+			}
+			return out;
+		}
+		throw new InferenceClientProviderOutputError(
+			`Received malformed response from ${this.provider} automatic-speech-recognition API: ${JSON.stringify(response)}`,
+		);
+	}
+}
+
+/**
+ * OpenAI-compatible embeddings (`/v1/embeddings`)
+ */
+export class BaseFeatureExtractionTask extends TaskProviderHelper implements FeatureExtractionTaskHelper {
+	makeRoute(): string {
+		return "v1/embeddings";
+	}
+
+	preparePayload(params: BodyParams): Record<string, unknown> {
+		// `model` is applied last so caller parameters cannot override the mapped provider model.
+		return {
+			// Required by some providers (e.g. Perplexity), ignored by the others
+			input_type: "query",
+			...omit(params.args, ["inputs", "parameters"]),
+			...(params.args.parameters as Record<string, unknown> | undefined),
+			input: params.args.inputs,
+			model: params.model,
+		};
+	}
+
+	async getResponse(response: OpenAICompatibleEmbeddingsResponse): Promise<FeatureExtractionOutput> {
+		if (
+			typeof response === "object" &&
+			response !== null &&
+			"data" in response &&
+			Array.isArray(response.data) &&
+			response.data.every(
+				(item): item is OpenAICompatibleEmbeddingsResponse["data"][number] =>
+					typeof item === "object" && !!item && Array.isArray(item.embedding),
+			)
+		) {
+			return response.data.map((item) => item.embedding);
+		}
+		throw new InferenceClientProviderOutputError(
+			`Received malformed response from ${this.provider} feature-extraction (embeddings) API: ${JSON.stringify(response)}`,
+		);
+	}
+}
+
+/**
+ * The router serves these tasks through OpenRouter, like chat: `model` is the Hub model id,
+ * with `:provider` to pin a provider.
+ */
+function autoRouterModel(params: BodyParams, pinnedProvider: string | undefined): string {
+	const model = params.mapping?.hfModelId ?? params.model;
+	return pinnedProvider ? `${model}:${pinnedProvider}` : model;
+}
+
+function autoRouterBaseUrl(params: UrlParams, baseUrl: string): string {
+	if (params.authMethod !== "hf-token") {
+		throw new InferenceClientRoutingError("Cannot select auto-router when using non-Hugging Face API key.");
+	}
+	return baseUrl;
+}
+
+export class AutoRouterTextToSpeechTask extends BaseTextToSpeechTask {
+	constructor(private readonly pinnedProvider?: string) {
+		super("auto" as InferenceProvider, HF_ROUTER_URL);
+	}
+
+	override makeBaseUrl(params: UrlParams): string {
+		return autoRouterBaseUrl(params, this.baseUrl);
+	}
+
+	override preparePayload(params: BodyParams): Record<string, unknown> {
+		return { ...super.preparePayload(params), model: autoRouterModel(params, this.pinnedProvider) };
+	}
+}
+
+export class AutoRouterAutomaticSpeechRecognitionTask extends BaseAutomaticSpeechRecognitionTask {
+	constructor(private readonly pinnedProvider?: string) {
+		super("auto" as InferenceProvider, HF_ROUTER_URL);
+	}
+
+	override makeBaseUrl(params: UrlParams): string {
+		return autoRouterBaseUrl(params, this.baseUrl);
+	}
+
+	override preparePayload(params: BodyParams): Record<string, unknown> {
+		return { ...super.preparePayload(params), model: autoRouterModel(params, this.pinnedProvider) };
+	}
+}
+
+export class AutoRouterFeatureExtractionTask extends BaseFeatureExtractionTask {
+	constructor(private readonly pinnedProvider?: string) {
+		super("auto" as InferenceProvider, HF_ROUTER_URL);
+	}
+
+	override makeBaseUrl(params: UrlParams): string {
+		return autoRouterBaseUrl(params, this.baseUrl);
+	}
+
+	override preparePayload(params: BodyParams): Record<string, unknown> {
+		return { ...super.preparePayload(params), model: autoRouterModel(params, this.pinnedProvider) };
+	}
+}
+
+export class AutoRouterZeroShotClassificationTask
+	extends TaskProviderHelper
+	implements ZeroShotClassificationTaskHelper
+{
+	// Some System One providers restrict question keys, so use indices for arbitrary labels.
+	private labels: string[] = [];
+
+	constructor(private readonly pinnedProvider?: string) {
+		super("auto" as InferenceProvider, HF_ROUTER_URL);
+	}
+
+	override makeBaseUrl(params: UrlParams): string {
+		return autoRouterBaseUrl(params, this.baseUrl);
+	}
+
+	makeRoute(): string {
+		return "v1/systemone";
+	}
+
+	preparePayload(params: BodyParams<ZeroShotClassificationInput & BaseArgs>): Record<string, unknown> {
+		const { candidate_labels: labels, hypothesis_template, multi_label, multi_class } = params.args.parameters;
+		this.labels = labels;
+		const multiLabel = multi_label ?? multi_class;
+		const template = hypothesis_template ?? (multiLabel ? "Is this text about {}?" : "{}");
+		const descriptions = labels.map((label) => template.replace("{}", () => label));
+		const questions = multiLabel
+			? Object.fromEntries(descriptions.map((instructions, i) => [i, { type: "noul", instructions }]))
+			: {
+					label: {
+						type: "choice",
+						instructions: "Which label best describes this text?",
+						criteria: Object.fromEntries(labels.map((label, i) => [label, descriptions[i]])),
+					},
+				};
+		return { model: autoRouterModel(params, this.pinnedProvider), state: params.args.inputs, questions };
+	}
+
+	async getResponse(response: {
+		answers: Record<
+			string,
+			| { type: "choice"; choice: string; probabilities?: Record<string, number>; confidence?: number }
+			| { type: "noul"; noul: number }
+			| { type: "refusal" }
+		>;
+	}): Promise<ZeroShotClassificationOutput> {
+		const scores: ZeroShotClassificationOutput = [];
+		for (const [key, answer] of Object.entries(response?.answers ?? {})) {
+			if (answer.type === "choice" && answer.probabilities) {
+				for (const [label, score] of Object.entries(answer.probabilities)) {
+					scores.push({ label, score });
+				}
+			} else if (answer.type === "choice" && typeof answer.confidence === "number") {
+				scores.push({ label: answer.choice, score: answer.confidence });
+			} else if (answer.type === "noul") {
+				scores.push({ label: this.labels[Number(key)], score: answer.noul });
+			} else {
+				throw new InferenceClientProviderOutputError(`No score for System One question '${key}' (${answer.type}).`);
+			}
+		}
+		if (!scores.length || scores.some(({ label, score }) => typeof label !== "string" || typeof score !== "number")) {
+			throw new InferenceClientProviderOutputError("Expected System One classification scores.");
+		}
+		return scores.sort((a, b) => b.score - a.score);
 	}
 }

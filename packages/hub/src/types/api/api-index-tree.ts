@@ -9,6 +9,13 @@ export interface ApiIndexTreeEntry {
 		/** Size of the raw pointer file, 100~200 bytes */
 		pointerSize: number;
 	};
+	/**
+	 * Xet content hash. Set for bucket file entries (always) and for repo LFS entries
+	 * that have been migrated to xet.
+	 */
+	xetHash?: string;
+	/** POSIX file mode (st_mode), only for bucket files that have a mode set */
+	mode?: number;
 	lastCommit?: {
 		date: string;
 		id: string;

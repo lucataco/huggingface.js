@@ -15,7 +15,7 @@ export async function imageSegmentation(
 	args: ImageSegmentationArgs,
 	options?: Options,
 ): Promise<ImageSegmentationOutput> {
-	const provider = await resolveProvider(args.provider, args.model, args.endpointUrl);
+	const provider = await resolveProvider(args.provider, args.model, args.endpointUrl, options);
 	const providerHelper = getProviderHelper(provider, "image-segmentation");
 	const payload = await providerHelper.preparePayloadAsync(args);
 	const { data: res } = await innerRequest<ImageSegmentationOutput>(payload, providerHelper, {
@@ -23,5 +23,5 @@ export async function imageSegmentation(
 		task: "image-segmentation",
 	});
 	const { url, info } = await makeRequestOptions(args, providerHelper, { ...options, task: "image-segmentation" });
-	return providerHelper.getResponse(res, url, info.headers as Record<string, string>);
+	return providerHelper.getResponse(res, url, info.headers as Record<string, string>, undefined, options?.signal);
 }

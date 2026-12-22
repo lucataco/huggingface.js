@@ -10,6 +10,7 @@
 	],
 	"license": "MIT",
 	"author": "Hugging Face",
+	"repository": "https://github.com/huggingface/huggingface.js.git",
 	"publishConfig": {
 		"access": "public"
 	},
@@ -22,7 +23,9 @@
 	"type": "module",
 	"sideEffects": false,
 	"scripts": {
-		"prepare": "tshy"
+		"prepare": "tshy",
+		"test": "vitest run",
+		"bench": "node test/bench.js"
 	},
 	"tshy": {
 		"exports": {

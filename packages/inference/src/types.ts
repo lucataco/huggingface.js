@@ -44,33 +44,7 @@ export interface Options {
 
 export type InferenceTask = Exclude<PipelineType, "other"> | "conversational";
 
-export const INFERENCE_PROVIDERS = [
-	"baseten",
-	"black-forest-labs",
-	"cerebras",
-	"clarifai",
-	"cohere",
-	"deepinfra",
-	"fal-ai",
-	"featherless-ai",
-	"fireworks-ai",
-	"groq",
-	"hf-inference",
-	"hyperbolic",
-	"nebius",
-	"novita",
-	"nscale",
-	"nvidia",
-	"openai",
-	"ovhcloud",
-	"publicai",
-	"replicate",
-	"sambanova",
-	"scaleway",
-	"together",
-	"wavespeed",
-	"zai-org",
-] as const;
+export const INFERENCE_PROVIDERS = ["fal-ai", "hf-inference", "openai", "replicate", "wavespeed"] as const;
 
 export const PROVIDERS_OR_POLICIES = [...INFERENCE_PROVIDERS, "auto"] as const;
 
@@ -84,31 +58,11 @@ export type InferenceProviderOrPolicy = (typeof PROVIDERS_OR_POLICIES)[number];
  * Whenever possible, InferenceProvider should == org namespace
  */
 export const PROVIDERS_HUB_ORGS: Record<InferenceProvider, string> = {
-	baseten: "baseten",
-	"black-forest-labs": "black-forest-labs",
-	cerebras: "cerebras",
-	clarifai: "clarifai",
-	cohere: "CohereLabs",
-	deepinfra: "DeepInfra",
 	"fal-ai": "fal",
-	"featherless-ai": "featherless-ai",
-	"fireworks-ai": "fireworks-ai",
-	groq: "groq",
 	"hf-inference": "hf-inference",
-	hyperbolic: "Hyperbolic",
-	nebius: "nebius",
-	novita: "novita",
-	nscale: "nscale",
-	nvidia: "nvidia",
 	openai: "openai",
-	ovhcloud: "ovhcloud",
-	publicai: "publicai",
 	replicate: "replicate",
-	sambanova: "sambanovasystems",
-	scaleway: "scaleway",
-	together: "togethercomputer",
 	wavespeed: "wavespeed",
-	"zai-org": "zai-org",
 };
 
 export interface InferenceProviderMappingEntry {
@@ -128,7 +82,7 @@ export interface BaseArgs {
 	 *
 	 * Can be created for free in hf.co/settings/token
 	 *
-	 * You can also pass an external Inference provider's key if you intend to call a compatible provider like Sambanova, Together, Replicate...
+	 * You can also pass an external Inference provider's key if you intend to call a compatible provider like Together, Replicate, Cohere...
 	 */
 	accessToken?: string;
 
@@ -153,12 +107,12 @@ export interface BaseArgs {
 	 * Set an Inference provider to run this model on.
 	 *
 	 * Defaults to "auto" i.e. the first of the providers available for the model, sorted by the user's order in https://hf.co/settings/inference-providers.
+	 * Other providers go through the router for chat, speech and embeddings, e.g. "together".
 	 */
-	provider?: InferenceProviderOrPolicy;
+	provider?: InferenceProviderOrPolicy | (string & Record<never, never>);
 }
 
-export type RequestArgs = BaseArgs &
-	(
+export type RequestArgs = Omit<BaseArgs, "provider"> & { provider?: string } & (
 		| { data: Blob | ArrayBuffer }
 		| { inputs: unknown }
 		| { prompt: string }

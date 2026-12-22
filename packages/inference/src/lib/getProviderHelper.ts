@@ -1,22 +1,12 @@
-import * as Baseten from "../providers/baseten.js";
-import * as Clarifai from "../providers/clarifai.js";
-import * as BlackForestLabs from "../providers/black-forest-labs.js";
-import * as Cerebras from "../providers/cerebras.js";
-import * as Cohere from "../providers/cohere.js";
-import * as DeepInfra from "../providers/deepinfra.js";
 import * as FalAI from "../providers/fal-ai.js";
-import * as FeatherlessAI from "../providers/featherless-ai.js";
-import * as Fireworks from "../providers/fireworks-ai.js";
-import * as Groq from "../providers/groq.js";
 import * as HFInference from "../providers/hf-inference.js";
-import * as Hyperbolic from "../providers/hyperbolic.js";
-import * as Nebius from "../providers/nebius.js";
-import * as Novita from "../providers/novita.js";
-import * as Nscale from "../providers/nscale.js";
-import * as Nvidia from "../providers/nvidia.js";
 import * as OpenAI from "../providers/openai.js";
-import * as OvhCloud from "../providers/ovhcloud.js";
-import * as PublicAI from "../providers/publicai.js";
+import {
+	AutoRouterAutomaticSpeechRecognitionTask,
+	AutoRouterFeatureExtractionTask,
+	AutoRouterTextToSpeechTask,
+	AutoRouterZeroShotClassificationTask,
+} from "../providers/providerHelper.js";
 import type {
 	AudioClassificationTaskHelper,
 	AudioToAudioTaskHelper,
@@ -35,6 +25,7 @@ import type {
 	ObjectDetectionTaskHelper,
 	QuestionAnsweringTaskHelper,
 	SentenceSimilarityTaskHelper,
+	TextRankingTaskHelper,
 	SummarizationTaskHelper,
 	TableQuestionAnsweringTaskHelper,
 	TabularClassificationTaskHelper,
@@ -53,48 +44,23 @@ import type {
 	ZeroShotImageClassificationTaskHelper,
 } from "../providers/providerHelper.js";
 import * as Replicate from "../providers/replicate.js";
-import * as Sambanova from "../providers/sambanova.js";
-import * as Scaleway from "../providers/scaleway.js";
-import * as Together from "../providers/together.js";
 import * as Wavespeed from "../providers/wavespeed.js";
-import * as Zai from "../providers/zai-org.js";
 import type { InferenceProvider, InferenceProviderOrPolicy, InferenceTask } from "../types.js";
 import { InferenceClientInputError } from "../errors.js";
 
 export const PROVIDERS: Record<InferenceProvider, Partial<Record<InferenceTask, TaskProviderHelper>>> = {
-	baseten: {
-		conversational: new Baseten.BasetenConversationalTask(),
-	},
-	"black-forest-labs": {
-		"text-to-image": new BlackForestLabs.BlackForestLabsTextToImageTask(),
-	},
-	cerebras: {
-		conversational: new Cerebras.CerebrasConversationalTask(),
-	},
-	clarifai: {
-		conversational: new Clarifai.ClarifaiConversationalTask(),
-	},
-	cohere: {
-		conversational: new Cohere.CohereConversationalTask(),
-	},
-	deepinfra: {
-		conversational: new DeepInfra.DeepInfraConversationalTask(),
-		"text-generation": new DeepInfra.DeepInfraTextGenerationTask(),
-	},
 	"fal-ai": {
+		"audio-to-audio": new FalAI.FalAIAudioToAudioTask(),
 		"automatic-speech-recognition": new FalAI.FalAIAutomaticSpeechRecognitionTask(),
 		"image-text-to-image": new FalAI.FalAIImageTextToImageTask(),
 		"image-text-to-video": new FalAI.FalAIImageTextToVideoTask(),
 		"image-to-image": new FalAI.FalAIImageToImageTask(),
 		"image-segmentation": new FalAI.FalAIImageSegmentationTask(),
 		"image-to-video": new FalAI.FalAIImageToVideoTask(),
+		"text-to-audio": new FalAI.FalAITextToAudioTask(),
 		"text-to-image": new FalAI.FalAITextToImageTask(),
 		"text-to-speech": new FalAI.FalAITextToSpeechTask(),
 		"text-to-video": new FalAI.FalAITextToVideoTask(),
-	},
-	"featherless-ai": {
-		conversational: new FeatherlessAI.FeatherlessAIConversationalTask(),
-		"text-generation": new FeatherlessAI.FeatherlessAITextGenerationTask(),
 	},
 	"hf-inference": {
 		"text-to-image": new HFInference.HFInferenceTextToImageTask(),
@@ -116,6 +82,7 @@ export const PROVIDERS: Record<InferenceProvider, Partial<Record<InferenceTask, 
 		"zero-shot-classification": new HFInference.HFInferenceZeroShotClassificationTask(),
 		"image-to-image": new HFInference.HFInferenceImageToImageTask(),
 		"sentence-similarity": new HFInference.HFInferenceSentenceSimilarityTask(),
+		"text-ranking": new HFInference.HFInferenceTextRankingTask(),
 		"table-question-answering": new HFInference.HFInferenceTableQuestionAnsweringTask(),
 		"tabular-classification": new HFInference.HFInferenceTabularClassificationTask(),
 		"text-to-speech": new HFInference.HFInferenceTextToSpeechTask(),
@@ -126,45 +93,8 @@ export const PROVIDERS: Record<InferenceProvider, Partial<Record<InferenceTask, 
 		"tabular-regression": new HFInference.HFInferenceTabularRegressionTask(),
 		"text-to-audio": new HFInference.HFInferenceTextToAudioTask(),
 	},
-	"fireworks-ai": {
-		conversational: new Fireworks.FireworksConversationalTask(),
-	},
-	groq: {
-		conversational: new Groq.GroqConversationalTask(),
-		"text-generation": new Groq.GroqTextGenerationTask(),
-	},
-	hyperbolic: {
-		"text-to-image": new Hyperbolic.HyperbolicTextToImageTask(),
-		conversational: new Hyperbolic.HyperbolicConversationalTask(),
-		"text-generation": new Hyperbolic.HyperbolicTextGenerationTask(),
-	},
-	nebius: {
-		"text-to-image": new Nebius.NebiusTextToImageTask(),
-		conversational: new Nebius.NebiusConversationalTask(),
-		"text-generation": new Nebius.NebiusTextGenerationTask(),
-		"feature-extraction": new Nebius.NebiusFeatureExtractionTask(),
-	},
-	novita: {
-		conversational: new Novita.NovitaConversationalTask(),
-		"text-generation": new Novita.NovitaTextGenerationTask(),
-		"text-to-video": new Novita.NovitaTextToVideoTask(),
-	},
-	nscale: {
-		"text-to-image": new Nscale.NscaleTextToImageTask(),
-		conversational: new Nscale.NscaleConversationalTask(),
-	},
-	nvidia: {
-		conversational: new Nvidia.NvidiaConversationalTask(),
-	},
 	openai: {
 		conversational: new OpenAI.OpenAIConversationalTask(),
-	},
-	ovhcloud: {
-		conversational: new OvhCloud.OvhCloudConversationalTask(),
-		"text-generation": new OvhCloud.OvhCloudTextGenerationTask(),
-	},
-	publicai: {
-		conversational: new PublicAI.PublicAIConversationalTask(),
 	},
 	replicate: {
 		"text-to-image": new Replicate.ReplicateTextToImageTask(),
@@ -172,20 +102,6 @@ export const PROVIDERS: Record<InferenceProvider, Partial<Record<InferenceTask, 
 		"text-to-video": new Replicate.ReplicateTextToVideoTask(),
 		"image-to-image": new Replicate.ReplicateImageToImageTask(),
 		"automatic-speech-recognition": new Replicate.ReplicateAutomaticSpeechRecognitionTask(),
-	},
-	sambanova: {
-		conversational: new Sambanova.SambanovaConversationalTask(),
-		"feature-extraction": new Sambanova.SambanovaFeatureExtractionTask(),
-	},
-	scaleway: {
-		conversational: new Scaleway.ScalewayConversationalTask(),
-		"text-generation": new Scaleway.ScalewayTextGenerationTask(),
-		"feature-extraction": new Scaleway.ScalewayFeatureExtractionTask(),
-	},
-	together: {
-		"text-to-image": new Together.TogetherTextToImageTask(),
-		conversational: new Together.TogetherConversationalTask(),
-		"text-generation": new Together.TogetherTextGenerationTask(),
 	},
 	wavespeed: {
 		"text-to-image": new Wavespeed.WavespeedAITextToImageTask(),
@@ -195,152 +111,164 @@ export const PROVIDERS: Record<InferenceProvider, Partial<Record<InferenceTask, 
 		"image-text-to-image": new Wavespeed.WavespeedAIImageTextToImageTask(),
 		"image-text-to-video": new Wavespeed.WavespeedAIImageTextToVideoTask(),
 	},
-	"zai-org": {
-		conversational: new Zai.ZaiConversationalTask(),
-		"text-to-image": new Zai.ZaiTextToImageTask(),
-		"image-to-text": new Zai.ZaiImageToTextTask(),
-	},
 };
+
+/**
+ * Tasks the router serves through OpenRouter, like chat, for the providers this client doesn't call directly
+ */
+export const AUTO_ROUTER_TASKS = {
+	"automatic-speech-recognition": AutoRouterAutomaticSpeechRecognitionTask,
+	"feature-extraction": AutoRouterFeatureExtractionTask,
+	"text-to-speech": AutoRouterTextToSpeechTask,
+	"zero-shot-classification": AutoRouterZeroShotClassificationTask,
+} satisfies Partial<Record<InferenceTask, new (pinnedProvider?: string) => TaskProviderHelper>>;
 
 /**
  * Get provider helper instance by name and task
  */
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "text-to-image",
 ): TextToImageTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "conversational",
 ): ConversationalTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "text-generation",
 ): TextGenerationTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "text-to-speech",
 ): TextToSpeechTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "text-to-audio",
 ): TextToAudioTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "automatic-speech-recognition",
 ): AutomaticSpeechRecognitionTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "text-to-video",
 ): TextToVideoTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "text-classification",
 ): TextClassificationTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "question-answering",
 ): QuestionAnsweringTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "audio-classification",
 ): AudioClassificationTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "audio-to-audio",
 ): AudioToAudioTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "fill-mask",
 ): FillMaskTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "feature-extraction",
 ): FeatureExtractionTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "image-classification",
 ): ImageClassificationTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "image-segmentation",
 ): ImageSegmentationTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "document-question-answering",
 ): DocumentQuestionAnsweringTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "image-to-text",
 ): ImageToTextTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "object-detection",
 ): ObjectDetectionTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "zero-shot-image-classification",
 ): ZeroShotImageClassificationTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "zero-shot-classification",
 ): ZeroShotClassificationTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "image-to-image",
 ): ImageToImageTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "image-to-video",
 ): ImageToVideoTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "image-text-to-image",
 ): ImageTextToImageTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "image-text-to-video",
 ): ImageTextToVideoTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
+	task: "text-ranking",
+): TextRankingTaskHelper & TaskProviderHelper;
+export function getProviderHelper(
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "sentence-similarity",
 ): SentenceSimilarityTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "table-question-answering",
 ): TableQuestionAnsweringTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "tabular-classification",
 ): TabularClassificationTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "tabular-regression",
 ): TabularRegressionTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "token-classification",
 ): TokenClassificationTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "translation",
 ): TranslationTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "summarization",
 ): SummarizationTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "visual-question-answering",
 ): VisualQuestionAnsweringTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: InferenceTask | undefined,
 ): TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: InferenceTask | undefined,
 ): TaskProviderHelper {
+	if (task && task in AUTO_ROUTER_TASKS && !PROVIDERS[provider as InferenceProvider]?.[task]) {
+		return new AUTO_ROUTER_TASKS[task as keyof typeof AUTO_ROUTER_TASKS](provider === "auto" ? undefined : provider);
+	}
 	if ((provider === "hf-inference" && !task) || provider === "auto") {
 		return new HFInference.HFInferenceTask();
 	}
@@ -354,7 +282,7 @@ export function getProviderHelper(
 			`Provider '${provider}' not supported. Available providers: ${Object.keys(PROVIDERS)}`,
 		);
 	}
-	const providerTasks = PROVIDERS[provider];
+	const providerTasks = PROVIDERS[provider as InferenceProvider];
 	if (!providerTasks || !(task in providerTasks)) {
 		throw new InferenceClientInputError(
 			`Task '${task}' not supported for provider '${provider}'. Available tasks: ${Object.keys(providerTasks ?? {})}`,

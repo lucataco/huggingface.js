@@ -11,12 +11,18 @@ export type ImageTextToImageArgs = BaseArgs & ImageTextToImageInput;
  * Recommended model: black-forest-labs/FLUX.2-dev
  */
 export async function imageTextToImage(args: ImageTextToImageArgs, options?: Options): Promise<Blob> {
-	const provider = await resolveProvider(args.provider, args.model, args.endpointUrl);
+	const provider = await resolveProvider(args.provider, args.model, args.endpointUrl, options);
 	const providerHelper = getProviderHelper(provider, "image-text-to-image");
 	const payload = await providerHelper.preparePayloadAsync(args);
 	const { data: res, requestContext } = await innerRequest<Blob>(payload, providerHelper, {
 		...options,
 		task: "image-text-to-image",
 	});
-	return providerHelper.getResponse(res, requestContext.url, requestContext.info.headers as Record<string, string>);
+	return providerHelper.getResponse(
+		res,
+		requestContext.url,
+		requestContext.info.headers as Record<string, string>,
+		undefined,
+		options?.signal,
+	);
 }

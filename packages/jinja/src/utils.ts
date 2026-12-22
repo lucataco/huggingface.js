@@ -37,6 +37,10 @@ export function range(start: number, stop?: number, step = 1): number[] {
  * @returns The sliced array.
  */
 export function slice<T>(array: T[], start?: number, stop?: number, step = 1): T[] {
+	if (step === 0) {
+		throw new Error("slice step cannot be zero");
+	}
+
 	const direction = Math.sign(step);
 
 	if (direction >= 0) {
@@ -109,7 +113,9 @@ function escapeRegExp(s: string): string {
  * Function that mimics Python's string.replace() function.
  */
 export function replace(str: string, oldvalue: string, newvalue: string, count?: number | null): string {
-	if (count === 0) return str;
+	if (count === 0) {
+		return str;
+	}
 	let remaining = count == null || count < 0 ? Infinity : count;
 	// NB: Use a Unicode-aware global regex so unpaired surrogates won't match
 	const pattern = oldvalue.length === 0 ? new RegExp("(?=)", "gu") : new RegExp(escapeRegExp(oldvalue), "gu");
